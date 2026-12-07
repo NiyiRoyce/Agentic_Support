@@ -50,7 +50,7 @@ class AnthropicProvider(BaseLLMProvider):
                         "assistant" if msg.role == "assistant" else "user"
                     )
                     conversation_messages.append(
-                        {"role": role_val, "content": msg.content}
+                        {"role": role_val, "content": msg.content}  # type: ignore[arg-type,typeddict-item]
                     )
 
             # Build request args safely (no None fields)
