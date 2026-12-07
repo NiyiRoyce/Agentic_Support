@@ -1,6 +1,6 @@
 """Anthropic (Claude) LLM provider implementation."""
 
-from typing import List, Optional, Dict, Any
+from typing import List, Optional, Dict, Any, Literal
 
 from anthropic import AsyncAnthropic, AnthropicError
 from anthropic.types import MessageParam, TextBlock
@@ -46,13 +46,11 @@ class AnthropicProvider(BaseLLMProvider):
                 if msg.role == "system":
                     system_message = msg.content
                 else:
-                    role_val: str = "assistant" if msg.role == "assistant" else "user"
-                    # Type ignore needed because MessageParam role is Literal["user", "assistant"]
+                    role_val: Literal["assistant", "user"] = (
+                        "assistant" if msg.role == "assistant" else "user"
+                    )
                     conversation_messages.append(
-                        MessageParam(
-                            role=role_val,  # type: ignore[typeddict-item]
-                            content=msg.content,
-                        )
+                        {"role": role_val, "content": msg.content}
                     )
 
             # Build request args safely (no None fields)
