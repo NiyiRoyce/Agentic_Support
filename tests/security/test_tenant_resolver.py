@@ -1,15 +1,5 @@
-import sys
-import types
 import pytest
-import asyncio
 from uuid import uuid4
-
-# Provide a minimal fake `redis.asyncio` module to avoid requiring the redis package in tests
-redis_mod = types.ModuleType("redis")
-redis_asyncio = types.ModuleType("redis.asyncio")
-setattr(redis_mod, "asyncio", redis_asyncio)
-sys.modules["redis"] = redis_mod
-sys.modules["redis.asyncio"] = redis_asyncio
 
 import app.auth.tenant_resolver as tr
 from domain.tenants import TenantUnauthorizedError

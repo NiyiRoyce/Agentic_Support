@@ -1,6 +1,8 @@
 import pytest
+import json
 from memory.store import InMemoryStore, SessionOwnershipError
 from memory.manager import MemoryManager
+from memory.store import ConversationSession
 from datetime import datetime
 
 
@@ -59,3 +61,54 @@ async def test_valid_tenant_can_crud_own_session():
 
     deleted = await manager.delete_session(s.session_id, tenant_id=tenant)
     assert deleted is True
+
+
+@pytest.mark.asyncio
+async def test_tenant_cannot_read_session_without_tenant_ownership():
+    store = InMemoryStore()
+    manager = MemoryManager(store=store, llm_router=None, enable_summarization=False)
+    session = await manager.create_session(user_id="legacy-user")
+
+    with pytest.raises(SessionOwnershipError):
+        await manager.get_session(session.session_id, tenant_id="tenant_a")
+
+    with pytest.raises(SessionOwnershipError):
+        await manager.get_context_for_llm(session.session_id, tenant_id="tenant_a")
+
+
+@pytest.mark.asyncio
+async def test_in_memory_store_rejects_cross_tenant_session_id_collision():
+    store = InMemoryStore()
+    manager = MemoryManager(store=store, llm_router=None, enable_summarization=False)
+    await manager.create_session(session_id="shared-id", tenant_id="tenant_a")
+
+    with pytest.raises(SessionOwnershipError):
+        await manager.create_session(session_id="shared-id", tenant_id="tenant_b")
+
+
+@pytest.mark.asyncio
+async def test_redis_store_rejects_legacy_session_owned_by_another_tenant():
+    from memory.store import RedisStore
+
+    store = RedisStore(redis_url="redis://unused")
+    session = ConversationSession(
+        session_id="legacy-session",
+        user_id="user",
+        tenant_id="tenant_a",
+        messages=[],
+        created_at=datetime.now(),
+        updated_at=datetime.now(),
+    )
+
+    class FakeRedis:
+        async def get(self, key):
+            return (
+                json.dumps(session.to_dict())
+                if key == "session:legacy-session"
+                else None
+            )
+
+    store._client = FakeRedis()
+
+    with pytest.raises(SessionOwnershipError):
+        await store.load_session("legacy-session", tenant_id="tenant_b")

@@ -71,6 +71,7 @@ class OrchestrationRouter:
         user_message: str,
         user_id: Optional[str] = None,
         session_id: Optional[str] = None,
+        tenant_id: Optional[str] = None,
         conversation_history: Optional[list] = None,
         user_metadata: Optional[Dict] = None,
     ) -> Dict[str, Any]:
@@ -92,6 +93,7 @@ class OrchestrationRouter:
             user_message=user_message,
             user_id=user_id,
             session_id=session_id,
+            tenant_id=tenant_id,
             conversation_history=conversation_history,
             user_metadata=user_metadata,
         )
@@ -298,19 +300,21 @@ class OrchestrationRouter:
         try:
             if action.component == "knowledge_base":
                 if not self.knowledge_retriever:
-                    # Fallback to mock data if no retriever
                     return {
-                        "success": True,
-                        "data": {
-                            "chunks": [
-                                "Mock knowledge base content - RAG not configured"
-                            ],
-                        },
+                        "success": False,
+                        "error": "Knowledge retriever is not configured",
+                    }
+                if not context.tenant_id:
+                    return {
+                        "success": False,
+                        "error": "Tenant identity is required for knowledge retrieval",
                     }
 
                 # Retrieve relevant knowledge
                 query = context.user_message
-                chunks = await self.knowledge_retriever.retrieve(query)
+                chunks = await self.knowledge_retriever.retrieve(
+                    query, tenant_id=context.tenant_id
+                )
 
                 return {
                     "success": True,

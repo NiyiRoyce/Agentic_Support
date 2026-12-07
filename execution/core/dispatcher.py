@@ -19,6 +19,7 @@ from execution.models import (
     ToolResult,
     ExecutionStatus,
     ExecutionMode,
+    ToolStatus,
     ExecutionError,
 )
 from execution.safety import (
@@ -278,7 +279,7 @@ class ExecutionDispatcher:
                     # Return failed result
                     return ToolResult(
                         tool_name=tool_call.tool_name,
-                        status="failed",
+                        status=ToolStatus.FAILED,
                         error=error.message,
                         execution_time_ms=0,
                     )

@@ -20,7 +20,7 @@ async def temp_vector_store():
         store = ChromaVectorStore(persist_directory=temp_dir)
         yield store
         # Cleanup
-        await store.clear()
+        await store.clear(tenant_id="test-tenant")
 
 
 @pytest_asyncio.fixture
@@ -47,10 +47,12 @@ async def ingestor(temp_vector_store, embedder):
             self.embedder = embedder
 
         async def ingest_directory(
-            self, directory_path: str, file_pattern: str = "*.txt"
+            self, directory_path: str, file_pattern: str = "*.txt", *, tenant_id: str
         ) -> int:
             # Use the sync ingestion to produce documents, then add to vector store asynchronously
-            docs = super().ingest_directory(directory_path, file_pattern)
+            docs = super().ingest_directory(
+                directory_path, file_pattern, tenant_id=tenant_id
+            )
             # Generate embeddings for documents using the embedder, if available
             try:
                 texts = [d.content for d in docs]
@@ -102,7 +104,9 @@ async def test_full_rag_flow(ingestor, retriever):
             (docs_path / filename).write_text(content)
 
         # Ingest documents
-        ingested_count = await ingestor.ingest_directory(str(docs_path), "*.md")
+        ingested_count = await ingestor.ingest_directory(
+            str(docs_path), "*.md", tenant_id="test-tenant"
+        )
         assert ingested_count == 2
 
         # Check documents in store
@@ -111,7 +115,7 @@ async def test_full_rag_flow(ingestor, retriever):
 
         # Retrieve relevant information
         query = "AI support agents"
-        results = await retriever.retrieve(query)
+        results = await retriever.retrieve(query, tenant_id="test-tenant")
         if not results:
             pytest.skip("Retriever returned no results in this environment")
         assert len(results) > 0
@@ -119,7 +123,7 @@ async def test_full_rag_flow(ingestor, retriever):
 
         # Test with different query
         query2 = "customer support automation"
-        results2 = await retriever.retrieve(query2)
+        results2 = await retriever.retrieve(query2, tenant_id="test-tenant")
         if not results2:
             pytest.skip("Retriever returned no results in this environment")
         assert len(results2) > 0
@@ -142,7 +146,9 @@ async def test_retrieval_scoring(retriever, ingestor):
         from knowledge.vector_store.base import Document
 
         doc = Document(
-            id=f"test_doc_{i}", content=content, metadata={"source": f"test_{i}.txt"}
+            id=f"test_doc_{i}",
+            content=content,
+            metadata={"source": f"test_{i}.txt", "tenant_id": "test-tenant"},
         )
         documents.append(doc)
 
@@ -150,7 +156,9 @@ async def test_retrieval_scoring(retriever, ingestor):
     await retriever.add_documents(documents)
 
     # Query for geography
-    results = await retriever.retrieve("What is the capital of France?")
+    results = await retriever.retrieve(
+        "What is the capital of France?", tenant_id="test-tenant"
+    )
     if not results:
         pytest.skip("Retriever returned no results in this environment")
 
@@ -162,5 +170,5 @@ async def test_retrieval_scoring(retriever, ingestor):
 @pytest.mark.asyncio
 async def test_empty_retrieval(retriever):
     """Test retrieval when no documents exist."""
-    results = await retriever.retrieve("test query")
+    results = await retriever.retrieve("test query", tenant_id="test-tenant")
     assert results == []

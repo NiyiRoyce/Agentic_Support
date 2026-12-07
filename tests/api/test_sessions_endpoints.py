@@ -1,13 +1,4 @@
 from fastapi.testclient import TestClient
-import sys
-import types
-
-# shim redis.asyncio to avoid external dependency in tests
-redis_mod = types.ModuleType("redis")
-redis_asyncio = types.ModuleType("redis.asyncio")
-setattr(redis_mod, "asyncio", redis_asyncio)
-sys.modules["redis"] = redis_mod
-sys.modules["redis.asyncio"] = redis_asyncio
 import pytest
 
 from app.main import app
@@ -16,6 +7,7 @@ from uuid import uuid4
 from app.dependencies import get_memory_manager, verify_api_key
 from memory.manager import MemoryManager
 from memory.store import InMemoryStore
+from config.settings import settings
 
 
 def make_tenant(name: str):
@@ -75,6 +67,16 @@ def test_tenant_cannot_access_other_tenant_session():
     tenant_context.resolve_tenant_from_api_key = _resolve_b
     resp2 = client.get(f"/api/v1/sessions/{session_id}", headers={"X-API-Key": "x"})
     assert resp2.status_code == 403
+    history = client.get(
+        f"/api/v1/sessions/{session_id}/history", headers={"X-API-Key": "x"}
+    )
+    assert history.status_code == 403
+    update = client.patch(
+        f"/api/v1/sessions/{session_id}",
+        json={"metadata": {"attempt": "cross-tenant"}},
+        headers={"X-API-Key": "x"},
+    )
+    assert update.status_code == 403
 
     app.dependency_overrides.pop(verify_api_key, None)
 
@@ -107,3 +109,14 @@ def test_tenant_can_crud_own_session():
     assert resp.status_code == 204
 
     app.dependency_overrides.pop(verify_api_key, None)
+
+
+@pytest.mark.asyncio
+async def test_development_api_key_returns_tenant(monkeypatch):
+    monkeypatch.setattr(settings, "app_env", "development")
+    monkeypatch.setattr(settings, "api_key", "development-key")
+
+    tenant = await verify_api_key("development-key")
+
+    assert isinstance(tenant, Tenant)
+    assert tenant.name == "development"

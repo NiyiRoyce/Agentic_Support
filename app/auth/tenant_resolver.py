@@ -1,7 +1,5 @@
 from __future__ import annotations
 
-import hashlib
-import json
 import structlog
 from datetime import datetime
 from typing import Optional

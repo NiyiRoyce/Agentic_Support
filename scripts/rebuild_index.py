@@ -12,8 +12,9 @@ import argparse
 sys.path.insert(0, str(Path(__file__).parent.parent))
 
 from knowledge.vector_store import ChromaVectorStore
-from knowledge.ingestion import DocumentIngestor
+from knowledge.ingestion import DocumentIngestor, TextChunker
 from knowledge.embeddings import OpenAIEmbedder
+from knowledge.retrieval import KnowledgeRetriever
 from config import settings
 
 
@@ -24,24 +25,30 @@ async def main():
         "--docs-path", default="./docs", help="Path to documentation directory"
     )
     parser.add_argument("--pattern", default="*.md", help="File pattern for documents")
+    parser.add_argument(
+        "--tenant-id",
+        required=True,
+        help="Tenant that owns the documents being indexed",
+    )
 
     args = parser.parse_args()
 
     print("Rebuilding vector index...")
 
+    if not settings.openai_api_key:
+        print("Error: OPENAI_API_KEY not set")
+        return 1
+
     # Initialize components
     vector_store = ChromaVectorStore(persist_directory=settings.rag_vector_store_path)
     embedder = OpenAIEmbedder(api_key=settings.openai_api_key)
+    retriever = KnowledgeRetriever(vector_store=vector_store, embedder=embedder)
     ingestor = DocumentIngestor(
-        vector_store=vector_store,
-        embedder=embedder,
-        chunk_size=settings.rag_chunk_size,
-        chunk_overlap=settings.rag_chunk_overlap,
+        chunker=TextChunker(
+            chunk_size=settings.rag_chunk_size,
+            chunk_overlap=settings.rag_chunk_overlap,
+        )
     )
-
-    # Clear existing index
-    print("Clearing existing index...")
-    await vector_store.clear()
 
     # Check if docs path exists
     docs_path = Path(args.docs_path)
@@ -53,15 +60,27 @@ async def main():
 
     # Re-ingest all documents
     print(f"Ingesting documents from {docs_path}...")
-    success_count = await ingestor.ingest_directory(
-        directory_path=str(docs_path), file_pattern=args.pattern
+    documents = ingestor.ingest_directory(
+        directory_path=str(docs_path),
+        file_pattern=args.pattern,
+        tenant_id=args.tenant_id,
     )
+    if not documents:
+        print("No documents found to rebuild")
+        return 1
 
-    # Verify
-    final_count = await vector_store.count()
-    print(
-        f"Rebuild completed. Ingested {success_count} documents, total in index: {final_count}"
-    )
+    print(f"Clearing existing index for tenant {args.tenant_id}...")
+    if not await retriever.clear_knowledge_base(tenant_id=args.tenant_id):
+        print("Failed to clear tenant knowledge base")
+        return 1
+
+    success = await retriever.add_documents(documents)
+
+    if not success:
+        print("Failed to rebuild tenant knowledge index")
+        return 1
+
+    print(f"Rebuild completed. Ingested {len(documents)} document chunks.")
 
     return 0
 

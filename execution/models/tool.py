@@ -62,3 +62,4 @@ class ToolMetadata(BaseModel):
     timeout_seconds: int = 30
     idempotent: bool = False
     tags: List[str] = Field(default_factory=list)
+    read_only: bool = False

@@ -62,6 +62,20 @@ class ToolExecutor:
         start_time = datetime.utcnow()
         tool_name = tool.name
 
+        if not tool.read_only:
+            execution_time = (datetime.utcnow() - start_time).total_seconds() * 1000
+            logger.warning(
+                "Blocked write-capable tool while read-only mode is active: %s",
+                tool_name,
+            )
+            return ToolResult(
+                tool_name=tool_name,
+                status=ToolStatus.FAILED,
+                error="Write-capable tools are disabled by the read-only execution policy",
+                execution_time_ms=execution_time,
+                metadata={"error_code": "WRITE_ACTIONS_DISABLED"},
+            )
+
         try:
             # 1. Validate parameters
             validation_result = await self.validator.validate_params(tool, params)

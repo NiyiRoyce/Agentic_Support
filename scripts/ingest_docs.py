@@ -23,6 +23,11 @@ async def main():
     parser = argparse.ArgumentParser(description="Ingest documents into knowledge base")
     parser.add_argument("path", help="Path to file or directory to ingest")
     parser.add_argument(
+        "--tenant-id",
+        required=True,
+        help="Tenant that owns the ingested documents",
+    )
+    parser.add_argument(
         "--pattern",
         default="*.txt",
         help="File pattern for directory ingestion (default: *.txt)",
@@ -67,19 +72,18 @@ async def main():
     )
     ingestor = DocumentIngestor(chunker=chunker)
 
-    # Clear if requested
-    if args.clear:
-        print("Clearing existing knowledge base...")
-        await retriever.clear_knowledge_base()
-
     # Ingest documents
     path = Path(args.path)
     if path.is_file():
         print(f"Ingesting file: {path}")
-        documents = ingestor.ingest_text_file(str(path), metadata)
+        documents = ingestor.ingest_text_file(
+            str(path), metadata, tenant_id=args.tenant_id
+        )
     elif path.is_dir():
         print(f"Ingesting directory: {path} (pattern: {args.pattern})")
-        documents = ingestor.ingest_directory(str(path), args.pattern, metadata)
+        documents = ingestor.ingest_directory(
+            str(path), args.pattern, metadata, tenant_id=args.tenant_id
+        )
     else:
         print(f"Error: Path {path} does not exist")
         return 1
@@ -87,6 +91,12 @@ async def main():
     if not documents:
         print("No documents found to ingest")
         return 1
+
+    if args.clear:
+        print(f"Clearing knowledge base for tenant {args.tenant_id}...")
+        if not await retriever.clear_knowledge_base(tenant_id=args.tenant_id):
+            print("Failed to clear tenant knowledge base")
+            return 1
 
     print(f"Found {len(documents)} document chunks to ingest")
 

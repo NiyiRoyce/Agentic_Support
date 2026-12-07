@@ -171,7 +171,9 @@ async def update_session(
         )
 
         # Fetch updated session
-        updated_session = await memory.get_session(session_id)
+        updated_session = await memory.get_session(
+            session_id, tenant_id=str(api_key.tenant_id)
+        )
 
         # Guard against None session
         if not updated_session:
@@ -284,6 +286,7 @@ async def get_conversation_history(
         session_id=session_id,
         limit=limit,
         include_summary=True,
+        tenant_id=str(api_key.tenant_id),
     )
 
     return ConversationHistoryResponse(

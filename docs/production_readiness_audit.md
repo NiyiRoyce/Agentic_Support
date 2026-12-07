@@ -5,6 +5,8 @@
 **Repository**: Turbham (AI Support Agent)  
 **Assessment Level**: Deep Technical Review for Pre-Launch Deployment  
 
+> **Implementation update — December 7, 2026:** This report remains a point-in-time audit; its scores and unqualified claims below have not been re-audited. The current code now propagates tenant scope through chat/session history and enforces tenant ownership in memory stores; API-key verification returns a consistent tenant object. Webhook ingress validates HMAC and timestamps, requires a signed `event_id`, and atomically deduplicates and persists events to the `support:webhooks` Redis Stream before returning `202 Accepted`. Knowledge retrieval, document access, and index clearing are tenant-scoped; untagged documents are excluded, and retrieval has no unfiltered fallback. Tool execution blocks tools unless explicitly marked read-only. This is durable webhook ingestion only: downstream consumers remain responsible for business processing, retries, and dead-letter handling. These changes do not establish production readiness; verify remaining findings against the current code and deployment before using real customer data.
+
 ---
 
 ## **TABLE OF CONTENTS**

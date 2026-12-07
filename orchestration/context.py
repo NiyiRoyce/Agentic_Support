@@ -25,6 +25,7 @@ class OrchestrationContext:
     # User information
     user_id: Optional[str] = None
     session_id: Optional[str] = None
+    tenant_id: Optional[str] = None
 
     # Request data
     user_message: str = ""
@@ -118,6 +119,7 @@ class OrchestrationContext:
             "trace_id": self.trace_id,
             "user_id": self.user_id,
             "session_id": self.session_id,
+            "tenant_id": self.tenant_id,
             "current_intent": self.current_intent,
             "executed_agents": self.executed_agents,
             "requires_clarification": self.requires_clarification,
@@ -175,6 +177,7 @@ class ContextBuilder:
         user_message: str,
         user_id: Optional[str] = None,
         session_id: Optional[str] = None,
+        tenant_id: Optional[str] = None,
         conversation_history: Optional[List[Dict]] = None,
         user_metadata: Optional[Dict] = None,
         request_metadata: Optional[RequestMetadata] = None,
@@ -205,6 +208,7 @@ class ContextBuilder:
         context = OrchestrationContext(
             user_id=user_id,
             session_id=session_id,
+            tenant_id=tenant_id,
             user_message=user_message,
             agent_context=agent_context,
             conversation_history=conversation_history or [],

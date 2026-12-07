@@ -70,6 +70,7 @@ async def chat(
         conversation_history = await memory.get_context_for_llm(
             session_id=session_id,
             max_messages=10,
+            tenant_id=str(api_key.tenant_id),
         )
 
         # Add user message to memory
@@ -89,6 +90,7 @@ async def chat(
             user_message=request.message,
             user_id=user_id,
             session_id=session_id,
+            tenant_id=str(api_key.tenant_id),
             conversation_history=conversation_history,
             user_metadata=request.metadata or {},
         )
@@ -126,6 +128,10 @@ async def chat(
             },
         )
 
+    except SessionOwnershipError as e:
+        raise HTTPException(status_code=status.HTTP_403_FORBIDDEN, detail="Forbidden") from e
+    except HTTPException:
+        raise
     except Exception as e:
         logger.error(f"Error processing chat request: {e}", exc_info=True)
         raise HTTPException(

@@ -24,6 +24,7 @@ class ShopifyGetCustomerTool(BaseTool):
             requires_auth=True,
             timeout_seconds=30,
             idempotent=True,
+            read_only=True,
         )
 
     async def execute(

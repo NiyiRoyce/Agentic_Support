@@ -56,6 +56,7 @@ class Settings(BaseSettings):
     otlp_endpoint: Optional[str] = Field(default=None)
     # Webhook settings
     webhook_shared_secret: Optional[str] = Field(default=None)
+    webhook_idempotency_ttl_seconds: int = Field(default=30 * 24 * 3600, gt=0)
 
     @property
     def is_development(self) -> bool:

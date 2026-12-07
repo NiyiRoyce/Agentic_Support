@@ -164,5 +164,5 @@ async def test_knowledge_base_fallback():
     )
 
     # This should handle the error gracefully
-    results = await retriever.retrieve("test query")
+    results = await retriever.retrieve("test query", tenant_id="test-tenant")
     assert results == []  # Should return empty list on failure

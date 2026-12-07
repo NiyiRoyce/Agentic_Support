@@ -192,6 +192,7 @@ class MemoryManager:
         session_id: str,
         limit: Optional[int] = None,
         include_summary: bool = True,
+        tenant_id: Optional[str] = None,
     ) -> List[ConversationMessage]:
         """
         Get conversation history for a session.
@@ -200,11 +201,12 @@ class MemoryManager:
             session_id: Session identifier
             limit: Maximum number of messages (None for all)
             include_summary: Include summary if available
+            tenant_id: Optional tenant identifier for ownership enforcement
 
         Returns:
             List of messages
         """
-        session = await self.get_session(session_id)
+        session = await self.get_session(session_id, tenant_id=tenant_id)
         if not session:
             return []
 
@@ -368,6 +370,7 @@ class MemoryManager:
         session_id: str,
         max_messages: int = 10,
         include_summary: bool = True,
+        tenant_id: Optional[str] = None,
     ) -> List[Dict[str, str]]:
         """
         Get conversation context formatted for LLM.
@@ -376,6 +379,7 @@ class MemoryManager:
             session_id: Session identifier
             max_messages: Maximum recent messages
             include_summary: Include summary if available
+            tenant_id: Optional tenant identifier for ownership enforcement
 
         Returns:
             List of message dicts with role and content
@@ -384,6 +388,7 @@ class MemoryManager:
             session_id,
             limit=max_messages,
             include_summary=include_summary,
+            tenant_id=tenant_id,
         )
 
         return [{"role": msg.role, "content": msg.content} for msg in messages]

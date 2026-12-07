@@ -98,6 +98,9 @@ class AddMessageRequest(BaseModel):
 class WebhookRequest(BaseModel):
     """Generic webhook request."""
 
+    event_id: str = Field(
+        ..., description="Unique, signed event identifier", min_length=1, max_length=255
+    )
     event_type: str = Field(..., description="Type of event")
     data: Dict[str, Any] = Field(..., description="Event data")
     timestamp: Optional[str] = Field(None, description="Event timestamp")
@@ -106,6 +109,7 @@ class WebhookRequest(BaseModel):
     model_config = ConfigDict(
         json_schema_extra={
             "example": {
+                "event_id": "evt_12345",
                 "event_type": "order.updated",
                 "data": {"order_id": "12345", "status": "shipped"},
                 "timestamp": "2024-01-01T10:00:00Z",

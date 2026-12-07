@@ -1,10 +1,8 @@
 from __future__ import annotations
 
-from typing import Optional
 from uuid import UUID
 
 import structlog
-from fastapi import HTTPException
 from starlette.middleware.base import BaseHTTPMiddleware
 from starlette.requests import Request
 from starlette.responses import JSONResponse
@@ -34,12 +32,12 @@ class TenantContextMiddleware(BaseHTTPMiddleware):
 
         try:
             tenant = await resolve_tenant_from_api_key(api_key)
-        except TenantUnauthorizedError as exc:
+        except TenantUnauthorizedError:
             return JSONResponse(
                 status_code=401,
                 content={"detail": "Invalid API key"},
             )
-        except TenantNotFoundError as exc:
+        except TenantNotFoundError:
             return JSONResponse(
                 status_code=401,
                 content={"detail": "Tenant not found"},

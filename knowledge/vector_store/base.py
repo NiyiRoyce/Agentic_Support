@@ -38,6 +38,7 @@ class VectorStore(ABC):
     async def search(
         self,
         query_embedding: List[float],
+        tenant_id: str,
         limit: int = 10,
         metadata_filter: Optional[Dict[str, Any]] = None,
     ) -> List[SearchResult]:
@@ -55,11 +56,11 @@ class VectorStore(ABC):
         pass
 
     @abstractmethod
-    async def clear(self) -> bool:
-        """Clear all documents."""
+    async def clear(self, tenant_id: str) -> bool:
+        """Clear documents belonging to a tenant."""
         pass
 
     @abstractmethod
-    async def get_all_documents(self) -> List[Document]:
-        """Retrieve all documents from the store."""
+    async def get_all_documents(self, tenant_id: str) -> List[Document]:
+        """Retrieve documents belonging to a tenant."""
         pass

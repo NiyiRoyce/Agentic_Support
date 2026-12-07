@@ -24,6 +24,7 @@ class ShopifySearchProductsTool(BaseTool):
             requires_auth=True,
             timeout_seconds=30,
             idempotent=True,
+            read_only=True,
         )
 
     async def execute(
@@ -103,6 +104,7 @@ class ShopifyGetProductTool(BaseTool):
             requires_auth=True,
             timeout_seconds=30,
             idempotent=True,
+            read_only=True,
         )
 
     async def execute(

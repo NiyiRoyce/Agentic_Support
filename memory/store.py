@@ -142,6 +142,10 @@ class InMemoryStore(BaseMemoryStore):
         if not isinstance(session, ConversationSession):
             return False
 
+        existing = self._sessions.get(session.session_id)
+        if existing and str(existing.tenant_id) != str(session.tenant_id):
+            raise SessionOwnershipError("Session identifier is already in use")
+
         self._sessions[session.session_id] = session
 
         # Track user sessions
@@ -158,7 +162,9 @@ class InMemoryStore(BaseMemoryStore):
         session = self._sessions.get(session_id)
         if not session:
             return None
-        if tenant_id is not None and session.tenant_id is not None and str(session.tenant_id) != str(tenant_id):
+        if tenant_id is not None and (
+            session.tenant_id is None or str(session.tenant_id) != str(tenant_id)
+        ):
             raise SessionOwnershipError("Session does not belong to tenant")
         return session
 
@@ -167,7 +173,9 @@ class InMemoryStore(BaseMemoryStore):
         if session_id in self._sessions:
             session = self._sessions[session_id]
 
-            if tenant_id is not None and session.tenant_id is not None and str(session.tenant_id) != str(tenant_id):
+            if tenant_id is not None and (
+                session.tenant_id is None or str(session.tenant_id) != str(tenant_id)
+            ):
                 raise SessionOwnershipError("Session does not belong to tenant")
 
             # Remove from user sessions
@@ -189,14 +197,20 @@ class InMemoryStore(BaseMemoryStore):
             s = self._sessions.get(sid)
             if not s:
                 continue
-            if tenant_id is not None and s.tenant_id is not None and str(s.tenant_id) != str(tenant_id):
+            if tenant_id is not None and (
+                s.tenant_id is None or str(s.tenant_id) != str(tenant_id)
+            ):
                 continue
             sessions.append(s)
 
         return sorted(sessions, key=lambda s: s.updated_at, reverse=True)
 
-    async def session_exists(self, session_id: str) -> bool:
+    async def session_exists(
+        self, session_id: str, tenant_id: Optional[str] = None
+    ) -> bool:
         """Check if session exists."""
+        if tenant_id is not None:
+            return await self.load_session(session_id, tenant_id=tenant_id) is not None
         return session_id in self._sessions
 
     def clear_all(self):
@@ -226,9 +240,12 @@ class RedisStore(BaseMemoryStore):
     async def _get_client(self):
         """Get or create Redis client."""
         if self._client is None:
-            import aioredis
+            import redis.asyncio as redis
 
-            self._client = await aioredis.create_redis_pool(self.redis_url)
+            self._client = redis.Redis.from_url(
+                self.redis_url,
+                decode_responses=True,
+            )
         return self._client
 
     async def save_session(self, session: ConversationSession) -> bool:
@@ -261,7 +278,7 @@ class RedisStore(BaseMemoryStore):
         client = await self._get_client()
 
         data = None
-        if tenant_id:
+        if tenant_id is not None:
             data = await client.get(f"tenant:{tenant_id}:session:{session_id}")
 
         if not data:
@@ -271,7 +288,12 @@ class RedisStore(BaseMemoryStore):
             return None
 
         session_dict = json.loads(data)
-        return ConversationSession.from_dict(session_dict)
+        session = ConversationSession.from_dict(session_dict)
+        if tenant_id is not None and (
+            session.tenant_id is None or str(session.tenant_id) != str(tenant_id)
+        ):
+            raise SessionOwnershipError("Session does not belong to tenant")
+        return session
 
     async def delete_session(self, session_id: str, tenant_id: Optional[str] = None) -> bool:
         """Delete session from Redis. If tenant_id provided, remove tenant-scoped key."""
@@ -325,18 +347,16 @@ class RedisStore(BaseMemoryStore):
 
     async def session_exists(self, session_id: str, tenant_id: Optional[str] = None) -> bool:
         """Check if session exists in Redis. If tenant_id provided, check tenant key first."""
+        if tenant_id is not None:
+            return await self.load_session(session_id, tenant_id=tenant_id) is not None
+
         client = await self._get_client()
-        if tenant_id:
-            exists = await client.exists(f"tenant:{tenant_id}:session:{session_id}")
-            if exists:
-                return True
         return await client.exists(f"session:{session_id}")
 
     async def close(self):
         """Close Redis connection."""
         if self._client:
-            self._client.close()
-            await self._client.wait_closed()
+            await self._client.aclose()
 
 
 class FileStore(BaseMemoryStore):
@@ -406,7 +426,10 @@ class FileStore(BaseMemoryStore):
                 path = f"{self.storage_dir}/tenants/{tenant_id}/sessions/{session_id}.json"
                 with open(path, "r") as f:
                     data = json.load(f)
-                return ConversationSession.from_dict(data)
+                session = ConversationSession.from_dict(data)
+                if session.tenant_id is None or str(session.tenant_id) != str(tenant_id):
+                    raise SessionOwnershipError("Session does not belong to tenant")
+                return session
 
             # Fallback to legacy path
             with open(self._session_path(session_id), "r") as f:
@@ -476,11 +499,10 @@ class FileStore(BaseMemoryStore):
 
     async def session_exists(self, session_id: str, tenant_id: Optional[str] = None) -> bool:
         """Check if session file exists."""
+        if tenant_id is not None:
+            return await self.load_session(session_id, tenant_id=tenant_id) is not None
+
         import os
-        if tenant_id:
-            path = f"{self.storage_dir}/tenants/{tenant_id}/sessions/{session_id}.json"
-            if os.path.exists(path):
-                return True
         return os.path.exists(self._session_path(session_id))
 
     async def _update_user_index(self, user_id: str, session_id: str):

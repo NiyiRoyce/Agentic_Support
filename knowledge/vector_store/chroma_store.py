@@ -32,6 +32,11 @@ class ChromaVectorStore(VectorStore):
 
     async def add_documents(self, documents: List[Document]) -> bool:
         """Add documents to the vector store with embeddings."""
+        for doc in documents:
+            tenant_id = doc.metadata.get("tenant_id")
+            if not isinstance(tenant_id, str) or not tenant_id.strip():
+                raise ValueError("Every knowledge document must have a tenant_id")
+
         try:
             if not documents:
                 return True
@@ -44,7 +49,9 @@ class ChromaVectorStore(VectorStore):
             if not docs_with_embeddings:
                 return True
 
-            ids = [doc.id for doc in docs_with_embeddings]
+            ids = [
+                f"{doc.metadata['tenant_id']}:{doc.id}" for doc in docs_with_embeddings
+            ]
             embeddings: List[Sequence[float]] = [
                 cast(Sequence[float], doc.embedding) for doc in docs_with_embeddings
             ]
@@ -71,17 +78,19 @@ class ChromaVectorStore(VectorStore):
     async def search(
         self,
         query_embedding: List[float],
+        tenant_id: str,
         limit: int = 10,
         metadata_filter: Optional[Dict[str, Any]] = None,
     ) -> List[SearchResult]:
         """Search for similar documents using vector similarity."""
+        where = self._tenant_filter(tenant_id, metadata_filter)
         try:
             results = await asyncio.get_running_loop().run_in_executor(
                 None,
                 lambda: self.collection.query(
                     query_embeddings=[cast(Sequence[float], query_embedding)],  # type: ignore[arg-type]
                     n_results=limit,
-                    where=metadata_filter,
+                    where=where,
                     include=["documents", "metadatas", "distances"],
                 ),
             )
@@ -133,8 +142,7 @@ class ChromaVectorStore(VectorStore):
             return search_results
 
         except Exception as e:
-            print(f"Error searching: {e}")
-            return []
+            raise RuntimeError("Vector store search failed") from e
 
     async def delete(self, document_ids: List[str]) -> bool:
         try:
@@ -153,23 +161,26 @@ class ChromaVectorStore(VectorStore):
         except Exception:
             return 0
 
-    async def clear(self) -> bool:
+    async def clear(self, tenant_id: str) -> bool:
+        where = self._tenant_filter(tenant_id)
         try:
             await asyncio.get_running_loop().run_in_executor(
-                None, lambda: self.collection.delete()
+                None, lambda: self.collection.delete(where=where)
             )
             return True
         except Exception as e:
             print(f"Error clearing collection: {e}")
             return False
 
-    async def get_all_documents(self) -> List[Document]:
-        """Retrieve all documents from the store."""
+    async def get_all_documents(self, tenant_id: str) -> List[Document]:
+        """Retrieve documents belonging to a tenant."""
+        where = self._tenant_filter(tenant_id)
         try:
             results = await asyncio.get_running_loop().run_in_executor(
                 None,
                 lambda: self.collection.get(
-                    include=["documents", "metadatas", "embeddings"]
+                    where=where,
+                    include=["documents", "metadatas", "embeddings"],
                 ),
             )
 
@@ -219,8 +230,7 @@ class ChromaVectorStore(VectorStore):
             return documents
 
         except Exception as e:
-            print(f"Error getting all documents: {e}")
-            return []
+            raise RuntimeError("Failed to retrieve tenant knowledge documents") from e
 
     async def update_embeddings(self, documents: List[Document]) -> bool:
         """Update document embeddings."""
@@ -253,3 +263,15 @@ class ChromaVectorStore(VectorStore):
         except Exception as e:
             print(f"Error updating embeddings: {e}")
             return False
+
+    @staticmethod
+    def _tenant_filter(
+        tenant_id: str,
+        metadata_filter: Optional[Dict[str, Any]] = None,
+    ) -> Dict[str, Any]:
+        if not isinstance(tenant_id, str) or not tenant_id.strip():
+            raise ValueError("tenant_id must not be empty")
+        tenant_filter = {"tenant_id": tenant_id}
+        if metadata_filter:
+            return {"$and": [tenant_filter, metadata_filter]}
+        return tenant_filter

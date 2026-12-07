@@ -160,16 +160,24 @@ class HealthResponse(BaseModel):
 class WebhookResponse(BaseModel):
     """Response for webhook operations."""
 
-    success: bool = Field(..., description="Whether webhook was processed")
-    event_type: str = Field(..., description="Type of event processed")
-    message: Optional[str] = Field(None, description="Processing message")
+    success: bool = Field(..., description="Whether webhook was accepted")
+    event_type: str = Field(..., description="Type of accepted event")
+    event_id: str = Field(..., description="Unique webhook event identifier")
+    stream_id: str = Field(..., description="Redis Streams entry identifier")
+    duplicate: bool = Field(
+        False, description="Whether this event was already accepted"
+    )
+    message: Optional[str] = Field(None, description="Acceptance message")
 
     model_config = ConfigDict(
         json_schema_extra={
             "example": {
                 "success": True,
+                "event_id": "evt_12345",
                 "event_type": "order.updated",
-                "message": "Webhook processed successfully",
+                "stream_id": "1710000000000-0",
+                "duplicate": False,
+                "message": "Webhook accepted for downstream processing",
             }
         }
     )

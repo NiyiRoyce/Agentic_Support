@@ -25,46 +25,39 @@ class KnowledgeRetriever:
         self,
         query: str,
         metadata_filter: Optional[Dict[str, Any]] = None,
+        *,
+        tenant_id: str,
     ) -> List[str]:
-        """Retrieve relevant knowledge chunks for a query."""
-        try:
-            query_embedding = await self.embedder.embed_query(query)
+        """Retrieve relevant chunks within the authenticated tenant's knowledge base."""
+        if not isinstance(tenant_id, str) or not tenant_id.strip():
+            raise ValueError("tenant_id must not be empty")
 
-            # Guard: ensure embedding is not None
-            if not query_embedding:
-                try:
-                    all_docs = await self.vector_store.get_all_documents()
-                    return [d.content for d in all_docs]
-                except Exception:
-                    return []
-
-            results = await self.vector_store.search(
-                query_embedding=query_embedding,
-                limit=self.max_results * 2,
-                metadata_filter=metadata_filter,
-            )
-
-            filtered_results = [
-                r
-                for r in results
-                if r.score is not None and r.score >= self.score_threshold
-            ][: self.max_results]
-
-            if not filtered_results:
-                try:
-                    all_docs = await self.vector_store.get_all_documents()
-                    return [d.content for d in all_docs]
-                except Exception:
-                    return []
-
-            return [r.document.content for r in filtered_results]
-
-        except Exception as e:
-            print(f"Error retrieving knowledge: {e}")
+        query_embedding = await self.embedder.embed_query(query)
+        if not query_embedding:
             return []
+
+        results = await self.vector_store.search(
+            query_embedding=query_embedding,
+            tenant_id=tenant_id,
+            limit=self.max_results * 2,
+            metadata_filter=metadata_filter,
+        )
+
+        filtered_results = [
+            result
+            for result in results
+            if result.score is not None and result.score >= self.score_threshold
+        ][: self.max_results]
+
+        return [result.document.content for result in filtered_results]
 
     async def add_documents(self, documents: List[Document]) -> bool:
         """Add documents to the knowledge base."""
+        for document in documents:
+            tenant_id = document.metadata.get("tenant_id")
+            if not isinstance(tenant_id, str) or not tenant_id.strip():
+                raise ValueError("Every knowledge document must have a tenant_id")
+
         try:
             if not documents:
                 return True
@@ -84,10 +77,13 @@ class KnowledgeRetriever:
             print(f"Error adding documents: {e}")
             return False
 
-    async def clear_knowledge_base(self) -> bool:
-        """Clear all knowledge base content."""
+    async def clear_knowledge_base(self, tenant_id: str) -> bool:
+        """Clear only the specified tenant's knowledge base."""
+        if not isinstance(tenant_id, str) or not tenant_id.strip():
+            raise ValueError("tenant_id must not be empty")
+
         try:
-            return await self.vector_store.clear()
+            return await self.vector_store.clear(tenant_id=tenant_id)
         except Exception as e:
             print(f"Error clearing knowledge base: {e}")
             return False

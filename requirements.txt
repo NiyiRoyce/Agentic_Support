@@ -3,6 +3,7 @@ uvicorn[standard]
 httpx
 pydantic
 python-dotenv
+redis>=5.0,<7.0
 pytest
 pytest-asyncio
 # LLM Providers

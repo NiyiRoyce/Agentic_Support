@@ -38,7 +38,7 @@ class ExecutionValidator:
             ValidationResult with errors/warnings
         """
         errors = []
-        warnings = []
+        warnings: List[str] = []
 
         try:
             # Get parameter schema
@@ -91,7 +91,7 @@ class ExecutionValidator:
             ValidationResult
         """
         errors = []
-        warnings = []
+        warnings: List[str] = []
 
         response_schema = tool.get_response_schema()
         if not response_schema:
@@ -127,7 +127,7 @@ class ExecutionValidator:
             ValidationResult
         """
         errors = []
-        warnings = []
+        warnings: List[str] = []
 
         for i, call in enumerate(tool_calls):
             # Check required fields
