@@ -20,7 +20,9 @@ class TenantContextMiddleware(BaseHTTPMiddleware):
 
     async def dispatch(self, request: Request, call_next):
         # Skip tenant resolution for health checks and inbound webhooks
-        if request.url.path.startswith("/health") or request.url.path.startswith("/api/v1/webhooks"):
+        if request.url.path.startswith("/health") or request.url.path.startswith(
+            "/api/v1/webhooks"
+        ):
             return await call_next(request)
 
         api_key = request.headers.get("x-api-key")

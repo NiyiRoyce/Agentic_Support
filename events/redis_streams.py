@@ -20,7 +20,9 @@ async def _get_redis_client():
     try:
         return await get_redis_client()
     except RuntimeError as exc:
-        raise WebhookQueueError("Redis is not configured for webhook ingestion") from exc
+        raise WebhookQueueError(
+            "Redis is not configured for webhook ingestion"
+        ) from exc
 
 
 _ENQUEUE_SCRIPT = """

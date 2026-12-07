@@ -55,7 +55,9 @@ async def test_valid_tenant_can_crud_own_session():
     loaded = await manager.get_session(s.session_id, tenant_id=tenant)
     assert loaded is not None
 
-    await manager.add_message(session_id=s.session_id, role="user", content="hi", tenant_id=tenant)
+    await manager.add_message(
+        session_id=s.session_id, role="user", content="hi", tenant_id=tenant
+    )
 
     await manager.update_session_metadata(s.session_id, {"k": "v"}, tenant_id=tenant)
 

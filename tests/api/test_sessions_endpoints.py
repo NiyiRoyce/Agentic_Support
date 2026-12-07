@@ -18,7 +18,9 @@ def make_tenant(name: str):
 @pytest.fixture(autouse=True)
 def override_memory_manager():
     # Provide isolated in-memory store per test
-    mm = MemoryManager(store=InMemoryStore(), llm_router=None, enable_summarization=False)
+    mm = MemoryManager(
+        store=InMemoryStore(), llm_router=None, enable_summarization=False
+    )
 
     def _get_mm():
         return mm
@@ -52,18 +54,24 @@ def test_tenant_cannot_access_other_tenant_session():
     app.dependency_overrides[verify_api_key] = lambda: tenant_a
     # ensure middleware accepts any header by patching resolver
     from app.middleware import tenant_context
+
     async def _resolve_a(api_key):
         return tenant_a
+
     tenant_context.resolve_tenant_from_api_key = _resolve_a
     client = TestClient(app)
-    resp = client.post("/api/v1/sessions", json={"user_id": "u1"}, headers={"X-API-Key": "x"})
+    resp = client.post(
+        "/api/v1/sessions", json={"user_id": "u1"}, headers={"X-API-Key": "x"}
+    )
     assert resp.status_code == 201
     session_id = resp.json()["session_id"]
 
     # attempt to read as tenant B -> 403
     app.dependency_overrides[verify_api_key] = lambda: tenant_b
+
     async def _resolve_b(api_key):
         return tenant_b
+
     tenant_context.resolve_tenant_from_api_key = _resolve_b
     resp2 = client.get(f"/api/v1/sessions/{session_id}", headers={"X-API-Key": "x"})
     assert resp2.status_code == 403
@@ -85,13 +93,17 @@ def test_tenant_can_crud_own_session():
     tenant = make_tenant("Owner")
     app.dependency_overrides[verify_api_key] = lambda: tenant
     from app.middleware import tenant_context
+
     async def _resolve_owner(api_key):
         return tenant
+
     tenant_context.resolve_tenant_from_api_key = _resolve_owner
     client = TestClient(app)
 
     # Create
-    resp = client.post("/api/v1/sessions", json={"user_id": "u_x"}, headers={"X-API-Key": "x"})
+    resp = client.post(
+        "/api/v1/sessions", json={"user_id": "u_x"}, headers={"X-API-Key": "x"}
+    )
     assert resp.status_code == 201
     sid = resp.json()["session_id"]
 
@@ -100,7 +112,11 @@ def test_tenant_can_crud_own_session():
     assert resp.status_code == 200
 
     # Update metadata
-    resp = client.patch(f"/api/v1/sessions/{sid}", json={"metadata": {"k": "v"}, "merge": True}, headers={"X-API-Key": "x"})
+    resp = client.patch(
+        f"/api/v1/sessions/{sid}",
+        json={"metadata": {"k": "v"}, "merge": True},
+        headers={"X-API-Key": "x"},
+    )
     assert resp.status_code == 200
     assert resp.json()["metadata"]["k"] == "v"
 

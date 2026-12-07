@@ -229,7 +229,9 @@ async def delete_session(
         api_key: Verified API key
     """
     try:
-        deleted = await memory.delete_session(session_id, tenant_id=str(api_key.tenant_id))
+        deleted = await memory.delete_session(
+            session_id, tenant_id=str(api_key.tenant_id)
+        )
     except SessionOwnershipError:
         raise HTTPException(status_code=status.HTTP_403_FORBIDDEN, detail="Forbidden")
 
@@ -334,7 +336,9 @@ async def list_user_sessions(
     Returns:
         List of SessionResponse
     """
-    sessions = await memory.list_user_sessions(user_id=user_id, limit=limit, tenant_id=str(api_key.tenant_id))
+    sessions = await memory.list_user_sessions(
+        user_id=user_id, limit=limit, tenant_id=str(api_key.tenant_id)
+    )
 
     return [
         SessionResponse(

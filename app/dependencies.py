@@ -18,7 +18,11 @@ from knowledge.vector_store import ChromaVectorStore
 from knowledge.embeddings import OpenAIEmbedder
 from knowledge.retrieval import KnowledgeRetriever
 from config import settings
-from app.auth.tenant_resolver import resolve_tenant_from_api_key, TenantUnauthorizedError, TenantNotFoundError
+from app.auth.tenant_resolver import (
+    resolve_tenant_from_api_key,
+    TenantUnauthorizedError,
+    TenantNotFoundError,
+)
 from domain.tenants import Tenant
 
 

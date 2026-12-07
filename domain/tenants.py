@@ -4,6 +4,7 @@ Provides a Pydantic `Tenant` model, a request-scoped `TenantContext` dataclass,
 and tenant-related exceptions. Includes secure API key hashing and verification
 helpers.
 """
+
 from __future__ import annotations
 
 from dataclasses import dataclass
@@ -83,4 +84,3 @@ class TenantContext:
             is_active=tenant.is_active,
             api_key_hash=tenant.api_key_hash,
         )
-

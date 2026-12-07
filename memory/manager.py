@@ -255,7 +255,9 @@ class MemoryManager:
         session.updated_at = datetime.now()
         await self.store.save_session(session)
 
-    async def delete_session(self, session_id: str, tenant_id: Optional[str] = None) -> bool:
+    async def delete_session(
+        self, session_id: str, tenant_id: Optional[str] = None
+    ) -> bool:
         """
         Delete conversation session.
 

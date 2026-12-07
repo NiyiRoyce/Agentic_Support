@@ -85,7 +85,9 @@ async def resolve_tenant_from_api_key(api_key: str) -> Tenant:
 
     tenant_payload = await client.get(f"tenant:{tenant_id}")
     if not tenant_payload:
-        logger.warning("tenant_resolve_failed", reason="missing_payload", tenant_id=tenant_id)
+        logger.warning(
+            "tenant_resolve_failed", reason="missing_payload", tenant_id=tenant_id
+        )
         raise TenantNotFoundError("Tenant record missing")
 
     try:
@@ -96,7 +98,11 @@ async def resolve_tenant_from_api_key(api_key: str) -> Tenant:
 
     # Verify provided API key matches stored tenant hash using constant-time compare
     if not tenant.verify_api_key(api_key):
-        logger.warning("tenant_resolve_failed", reason="hash_mismatch", tenant_id=str(tenant.tenant_id))
+        logger.warning(
+            "tenant_resolve_failed",
+            reason="hash_mismatch",
+            tenant_id=str(tenant.tenant_id),
+        )
         raise TenantUnauthorizedError("Invalid API key")
 
     return tenant

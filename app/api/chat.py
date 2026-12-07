@@ -61,7 +61,9 @@ async def chat(
         # Create session if needed
         if not session_id:
             session = await memory.create_session(
-                user_id=user_id, metadata=request.metadata or {}, tenant_id=str(api_key.tenant_id)
+                user_id=user_id,
+                metadata=request.metadata or {},
+                tenant_id=str(api_key.tenant_id),
             )
             session_id = session.session_id
             logger.info(f"Created new session: {session_id}")
@@ -83,7 +85,9 @@ async def chat(
                 tenant_id=str(api_key.tenant_id),
             )
         except SessionOwnershipError:
-            raise HTTPException(status_code=status.HTTP_403_FORBIDDEN, detail="Forbidden")
+            raise HTTPException(
+                status_code=status.HTTP_403_FORBIDDEN, detail="Forbidden"
+            )
 
         # Process through orchestration
         result = await orchestrator.process_request(
@@ -110,7 +114,9 @@ async def chat(
                     tenant_id=str(api_key.tenant_id),
                 )
             except SessionOwnershipError:
-                raise HTTPException(status_code=status.HTTP_403_FORBIDDEN, detail="Forbidden")
+                raise HTTPException(
+                    status_code=status.HTTP_403_FORBIDDEN, detail="Forbidden"
+                )
 
         # Build response
         return ChatResponse(
@@ -129,7 +135,9 @@ async def chat(
         )
 
     except SessionOwnershipError as e:
-        raise HTTPException(status_code=status.HTTP_403_FORBIDDEN, detail="Forbidden") from e
+        raise HTTPException(
+            status_code=status.HTTP_403_FORBIDDEN, detail="Forbidden"
+        ) from e
     except HTTPException:
         raise
     except Exception as e:

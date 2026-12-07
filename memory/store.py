@@ -13,6 +13,7 @@ from uuid import UUID
 @dataclass
 class ConversationMessage:
     """Single message in a conversation."""
+
     role: str  # "user", "assistant", "system"
     content: str
     timestamp: datetime
@@ -38,6 +39,7 @@ class ConversationMessage:
 @dataclass
 class ConversationSession:
     """Complete conversation session with metadata."""
+
     session_id: str
     user_id: Optional[str]
     messages: List[ConversationMessage]
@@ -91,7 +93,6 @@ class ConversationSession:
         return cls(**data)
 
 
-
 class SessionOwnershipError(Exception):
     """Raised when a session does not belong to the expected tenant."""
 
@@ -105,12 +106,16 @@ class BaseMemoryStore(ABC):
         pass
 
     @abstractmethod
-    async def load_session(self, session_id: str, tenant_id: Optional[str] = None) -> Optional[ConversationSession]:
+    async def load_session(
+        self, session_id: str, tenant_id: Optional[str] = None
+    ) -> Optional[ConversationSession]:
         """Load conversation session."""
         pass
 
     @abstractmethod
-    async def delete_session(self, session_id: str, tenant_id: Optional[str] = None) -> bool:
+    async def delete_session(
+        self, session_id: str, tenant_id: Optional[str] = None
+    ) -> bool:
         """Delete conversation session."""
         pass
 
@@ -122,7 +127,9 @@ class BaseMemoryStore(ABC):
         pass
 
     @abstractmethod
-    async def session_exists(self, session_id: str, tenant_id: Optional[str] = None) -> bool:
+    async def session_exists(
+        self, session_id: str, tenant_id: Optional[str] = None
+    ) -> bool:
         """Check if session exists."""
         pass
 
@@ -157,7 +164,9 @@ class InMemoryStore(BaseMemoryStore):
 
         return True
 
-    async def load_session(self, session_id: str, tenant_id: Optional[str] = None) -> Optional[ConversationSession]:
+    async def load_session(
+        self, session_id: str, tenant_id: Optional[str] = None
+    ) -> Optional[ConversationSession]:
         """Load session from memory. If tenant_id provided, enforce ownership."""
         session = self._sessions.get(session_id)
         if not session:
@@ -168,7 +177,9 @@ class InMemoryStore(BaseMemoryStore):
             raise SessionOwnershipError("Session does not belong to tenant")
         return session
 
-    async def delete_session(self, session_id: str, tenant_id: Optional[str] = None) -> bool:
+    async def delete_session(
+        self, session_id: str, tenant_id: Optional[str] = None
+    ) -> bool:
         """Delete session from memory. If tenant_id provided, enforce ownership."""
         if session_id in self._sessions:
             session = self._sessions[session_id]
@@ -267,13 +278,19 @@ class RedisStore(BaseMemoryStore):
 
         # Track user sessions; members may include tenant prefix for scoping
         if session.user_id:
-            member = f"{session.tenant_id}:{session.session_id}" if session.tenant_id else session.session_id
+            member = (
+                f"{session.tenant_id}:{session.session_id}"
+                if session.tenant_id
+                else session.session_id
+            )
             await client.sadd(f"user_sessions:{session.user_id}", member)
             await client.expire(f"user_sessions:{session.user_id}", self.ttl_seconds)
 
         return True
 
-    async def load_session(self, session_id: str, tenant_id: Optional[str] = None) -> Optional[ConversationSession]:
+    async def load_session(
+        self, session_id: str, tenant_id: Optional[str] = None
+    ) -> Optional[ConversationSession]:
         """Load session from Redis. If tenant_id provided, prefer tenant-scoped key."""
         client = await self._get_client()
 
@@ -295,7 +312,9 @@ class RedisStore(BaseMemoryStore):
             raise SessionOwnershipError("Session does not belong to tenant")
         return session
 
-    async def delete_session(self, session_id: str, tenant_id: Optional[str] = None) -> bool:
+    async def delete_session(
+        self, session_id: str, tenant_id: Optional[str] = None
+    ) -> bool:
         """Delete session from Redis. If tenant_id provided, remove tenant-scoped key."""
         client = await self._get_client()
 
@@ -311,7 +330,9 @@ class RedisStore(BaseMemoryStore):
 
         # Remove from user sessions (member may include tenant prefix)
         if session and session.user_id:
-            member = f"{session.tenant_id}:{session_id}" if session.tenant_id else session_id
+            member = (
+                f"{session.tenant_id}:{session_id}" if session.tenant_id else session_id
+            )
             await client.srem(f"user_sessions:{session.user_id}", member)
 
         return deleted > 0
@@ -333,7 +354,9 @@ class RedisStore(BaseMemoryStore):
                 tid, sid_only = sid_str.split(":", 1)
                 if tenant_id and tid != tenant_id:
                     continue
-                session = await self.load_session(sid_only, tenant_id=tid if tenant_id is None else tenant_id)
+                session = await self.load_session(
+                    sid_only, tenant_id=tid if tenant_id is None else tenant_id
+                )
             else:
                 if tenant_id:
                     # cannot determine tenant for this member; skip
@@ -345,7 +368,9 @@ class RedisStore(BaseMemoryStore):
         sessions.sort(key=lambda s: s.updated_at, reverse=True)
         return sessions[:limit]
 
-    async def session_exists(self, session_id: str, tenant_id: Optional[str] = None) -> bool:
+    async def session_exists(
+        self, session_id: str, tenant_id: Optional[str] = None
+    ) -> bool:
         """Check if session exists in Redis. If tenant_id provided, check tenant key first."""
         if tenant_id is not None:
             return await self.load_session(session_id, tenant_id=tenant_id) is not None
@@ -411,23 +436,33 @@ class FileStore(BaseMemoryStore):
 
             # Update user index (member may include tenant prefix)
             if session.user_id:
-                member = f"{session.tenant_id}:{session.session_id}" if session.tenant_id else session.session_id
+                member = (
+                    f"{session.tenant_id}:{session.session_id}"
+                    if session.tenant_id
+                    else session.session_id
+                )
                 await self._update_user_index(session.user_id, member)
 
             return True
         except Exception:
             return False
 
-    async def load_session(self, session_id: str, tenant_id: Optional[str] = None) -> Optional[ConversationSession]:
+    async def load_session(
+        self, session_id: str, tenant_id: Optional[str] = None
+    ) -> Optional[ConversationSession]:
         """Load session from file."""
         try:
             # Try tenant-scoped path first when tenant_id provided
             if tenant_id:
-                path = f"{self.storage_dir}/tenants/{tenant_id}/sessions/{session_id}.json"
+                path = (
+                    f"{self.storage_dir}/tenants/{tenant_id}/sessions/{session_id}.json"
+                )
                 with open(path, "r") as f:
                     data = json.load(f)
                 session = ConversationSession.from_dict(data)
-                if session.tenant_id is None or str(session.tenant_id) != str(tenant_id):
+                if session.tenant_id is None or str(session.tenant_id) != str(
+                    tenant_id
+                ):
                     raise SessionOwnershipError("Session does not belong to tenant")
                 return session
 
@@ -438,7 +473,9 @@ class FileStore(BaseMemoryStore):
         except FileNotFoundError:
             return None
 
-    async def delete_session(self, session_id: str, tenant_id: Optional[str] = None) -> bool:
+    async def delete_session(
+        self, session_id: str, tenant_id: Optional[str] = None
+    ) -> bool:
         """Delete session file."""
         import os
 
@@ -447,7 +484,9 @@ class FileStore(BaseMemoryStore):
 
             # Delete file (tenant-scoped first)
             if tenant_id:
-                path = f"{self.storage_dir}/tenants/{tenant_id}/sessions/{session_id}.json"
+                path = (
+                    f"{self.storage_dir}/tenants/{tenant_id}/sessions/{session_id}.json"
+                )
                 if os.path.exists(path):
                     os.remove(path)
             else:
@@ -497,12 +536,15 @@ class FileStore(BaseMemoryStore):
 
         return sorted(sessions, key=lambda s: s.updated_at, reverse=True)
 
-    async def session_exists(self, session_id: str, tenant_id: Optional[str] = None) -> bool:
+    async def session_exists(
+        self, session_id: str, tenant_id: Optional[str] = None
+    ) -> bool:
         """Check if session file exists."""
         if tenant_id is not None:
             return await self.load_session(session_id, tenant_id=tenant_id) is not None
 
         import os
+
         return os.path.exists(self._session_path(session_id))
 
     async def _update_user_index(self, user_id: str, session_id: str):
