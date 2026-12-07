@@ -1,6 +1,6 @@
 """Anthropic (Claude) LLM provider implementation."""
 
-from typing import List, Optional, Dict, Any, Literal
+from typing import List, Optional, Dict, Any
 
 from anthropic import AsyncAnthropic, AnthropicError
 from anthropic.types import MessageParam, TextBlock
