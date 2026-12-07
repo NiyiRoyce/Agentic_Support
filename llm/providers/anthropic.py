@@ -45,13 +45,10 @@ class AnthropicProvider(BaseLLMProvider):
             for msg in messages:
                 if msg.role == "system":
                     system_message = msg.content
+                elif msg.role == "assistant":
+                    conversation_messages.append({"role": "assistant", "content": msg.content})
                 else:
-                    role_val: Literal["assistant", "user"] = (
-                        "assistant" if msg.role == "assistant" else "user"
-                    )
-                    conversation_messages.append(
-                        {"role": role_val, "content": msg.content}  # type: ignore[arg-type,typeddict-item]
-                    )
+                    conversation_messages.append({"role": "user", "content": msg.content})
 
             # Build request args safely (no None fields)
             kwargs: Dict[str, Any] = {
@@ -150,5 +147,5 @@ class AnthropicProvider(BaseLLMProvider):
         return (tokens / 1_000_000) * (pricing["input"] + pricing["output"]) / 2
 
     def count_tokens(self, text: str, model: str) -> int:
-        """Approximate token count for Claude (~4 chars per token)."""
+        """Approximate number of tokens for Claude (~4 chars per token)."""
         return len(text) // 4
