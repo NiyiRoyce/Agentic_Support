@@ -1,110 +1,167 @@
 # AI Support Agent
 
-A modular Python FastAPI scaffold for an AI-driven customer support agent. This repository is designed to support conversational workflows, knowledge retrieval, agent orchestration, and external tool integrations.
+A Python/FastAPI service for tenant-aware AI support conversations. The
+application combines an LLM-backed orchestration flow, conversation memory,
+tenant-scoped knowledge retrieval, and a separately available tool-execution
+framework. It also accepts signed webhooks and durably places them on a Redis
+Stream for downstream consumers.
 
-## What this repo contains
+## Architecture
 
-- `main.py` — application entrypoint
-- `app/` — FastAPI app, API routes, middleware, schemas, dependency wiring
-- `agents/` — specialized agents for intent, knowledge, orders, tickets, escalation
-- `domain/` — business models and rules for orders, tickets, users, and policies
-- `orchestration/` — routing, execution planning, ambiguity handling, and confidence scoring
-- `execution/` — dispatcher, validators, retries, circuit breakers, tool invocations, workflow execution
-- `knowledge/` — document ingestion, chunking, embeddings, retrieval, and vector store adapters
-- `llm/` — LLM provider routing, fallback logic, prompts, and guardrails
-- `memory/` — session/context memory manager, store, summarizer, and validation
-- `observability/` — logging, tracing, metrics, cost tracking, and alerting helpers
-- `events/` — event publisher/consumer support and event schemas
-- `config/` — YAML configuration for LLMs, RAG, tools, and rollout flags
-- `scripts/` — utility scripts for ingestion, index rebuilds, backfills, and chaos testing
-- `tests/` — test suites for unit, integration, end-to-end, and chaos testing
-- `docs/` — documentation, runbooks, deployment guides, and design notes
+```mermaid
+flowchart TD
+    Client[Client system] --> API[FastAPI API]
+    API --> Auth[API key and tenant resolution]
+    Auth --> Chat[Chat and session routes]
+    Chat --> Memory[Memory manager]
+    Chat --> Router[Orchestration router]
+    Router --> Agents[Intent, knowledge, orders, tickets, escalation agents]
+    Router --> Retriever[Knowledge retriever]
+    Retriever --> Embedder[OpenAI embeddings]
+    Retriever --> Chroma[(Chroma vector store<br/>tenant filtered)]
+    Agents --> LLM[LLM router]
+    LLM --> Providers[OpenAI and/or Anthropic providers]
+
+    ToolAPI[Tool execution framework] --> Dispatcher[Execution dispatcher]
+    Dispatcher --> Executor[Tool executor and safety checks]
+    Executor --> Integrations[Registered integration tools]
+
+    Webhook[Signed webhook request] --> WebhookAPI[Webhook ingress]
+    WebhookAPI --> Stream[(Redis Stream<br/>support:webhooks)]
+    Stream --> Consumer[External downstream consumer]
+```
+
+### Request and chat flow
+
+1. FastAPI exposes health checks and `/api/v1` chat, session, and webhook
+   routes. Request, tenant, logging, and optional rate-limit middleware are
+   configured in `app/main.py`.
+2. Protected routes resolve the API key to a tenant. The chat route passes that
+   tenant ID to session reads and writes and into orchestration.
+3. `OrchestrationRouter` builds request context, classifies intent, checks for
+   ambiguity, builds an execution plan, runs the configured agent/data-fetch
+   actions, and applies escalation and fallback policies.
+4. Agents call the `LLMRouter`, which selects configured OpenAI/Anthropic
+   providers and can fall back to another configured provider.
+5. Knowledge lookups require the request tenant. Retrieval filters vector
+   searches by tenant and does not fall back to unfiltered documents.
+6. Conversation history is managed through `MemoryManager`. The application
+   uses in-memory storage by default and Redis storage in production when
+   `REDIS_URL` is configured.
+
+### Tool execution boundary
+
+`execution/core/dispatcher.py` and `execution/core/executor.py` provide a
+registry-based framework for validating, limiting, retrying, timing, and
+executing registered tools. The executor blocks tools by default; only tools
+explicitly marked `read_only` can run. Write-capable Shopify and helpdesk
+operations, as well as notifications, remain blocked unless a human-approval
+policy is implemented.
+
+The current chat orchestration path executes its planned agent and data-fetch
+actions directly; it does not dispatch those actions through the separate
+`ExecutionDispatcher` framework yet. Treat the dispatcher as an available
+execution boundary, not as evidence that all chat actions currently use it.
+
+### Webhook boundary
+
+`POST /api/v1/webhooks` verifies an HMAC-SHA256 signature and timestamp,
+validates a stable event ID, then atomically deduplicates and writes the event
+to the `support:webhooks` Redis Stream. It returns `202 Accepted` after the
+event is persisted. This service is an ingress bridge: a downstream consumer
+is responsible for processing, retries, recovery, and dead-letter handling.
+
+## Repository layout
+
+| Path | Responsibility |
+| --- | --- |
+| `app/` | FastAPI app factory, routes, middleware, authentication dependencies, and schemas |
+| `agents/` | Intent, knowledge, order, ticket, and escalation agents and prompts |
+| `orchestration/` | Request context, intent-driven planning, ambiguity handling, and policies |
+| `execution/` | Tool registry, dispatcher, executor, safety controls, integrations, and workflow helpers |
+| `knowledge/` | Tenant-tagged document ingestion, chunking, embeddings, retrieval, and Chroma vector store |
+| `memory/` | Conversation sessions, tenant ownership checks, validation, and summarization |
+| `llm/` | Provider adapters, model routing, fallback, prompts, and guardrails |
+| `events/` | Event schemas, Redis Stream webhook persistence, and consumer helpers |
+| `domain/` | Tenant and support-domain models and policies |
+| `config/` | Environment-backed settings and YAML configuration |
+| `observability/` | Logging, tracing, metrics, cost tracking, and alert helpers |
+| `scripts/` | Tenant-aware knowledge ingestion, index rebuild, embedding backfill, and chaos utilities |
+| `tests/` | API, security, integration, and unit tests |
+| `docs/` | Deployment, monitoring, incident response, and design documentation |
+
+## Run locally
+
+Requirements: Python 3.11+ and, for local Redis-backed webhook testing, Docker
+Compose. The Docker image runs the API on port 80; the Compose service maps it
+to port 8000.
+
+1. Create a virtual environment and install dependencies:
+
+   ```bash
+   python -m venv .venv
+   source .venv/bin/activate
+   python -m pip install -r requirements.txt
+   ```
+
+2. Configure environment variables:
+
+   ```bash
+   cp .env.example .env
+   ```
+
+   Set at least one supported LLM provider key. For webhook ingestion, configure
+   `WEBHOOK_SHARED_SECRET` and a Redis connection. See [Deployment](docs/deployment.md)
+   for production requirements and integration details.
+
+3. Start the API:
+
+   ```bash
+   uvicorn app.main:app --reload --port 8000
+   ```
+
+   Health endpoints are available at `/health` and `/health/ready`. API
+   documentation is exposed at `/docs` when debug mode is enabled.
+
+To run the local Redis service and API with Compose:
+
+```bash
+docker compose up --build
+```
+
+## Tenant knowledge operations
+
+Knowledge documents must be ingested with their owning tenant ID. Untagged
+legacy documents are excluded from tenant-scoped retrieval; migrate or
+re-ingest them before relying on them:
+
+```bash
+python scripts/ingest_docs.py ./tenant-docs --tenant-id YOUR_TENANT_ID
+python scripts/rebuild_index.py --tenant-id YOUR_TENANT_ID
+python scripts/backfill_embeddings.py --tenant-id YOUR_TENANT_ID
+```
+
+Index clearing is limited to the specified tenant. Read [Deployment](docs/deployment.md)
+for further operational guidance.
+
+## Tests and checks
+
+```bash
+python -m pytest tests/
+ruff check .
+ruff format --check .
+mypy app/ agents/ llm/ orchestration/ memory/ knowledge/ --ignore-missing-imports
+```
+
+The CI workflow runs tests, Ruff lint and formatting checks, and the listed
+MyPy target. It does not currently build or push a Docker image.
 
 ## Documentation
 
-- [Deployment](docs/deployment.md) — deployment and operational guidance
-- [Monitoring](docs/monitoring.md) — observability and alerting practices
-- [Incident Response](docs/incident_response.md) — incident handling and response playbooks
-- [Failure Scenarios](docs/failure_scenarios.md) — expected failure modes and mitigation
-- [Cost Management](docs/cost_management.md) — cost monitoring and optimization
-- [Technical Design](docs/technical_design.md) — repository design and implementation details
-- `docs/sample/getting_started.txt` — example onboarding and usage notes
-
-## Quick start
-
-1. Copy environment variables from `.env.example` to `.env`
-2. Set required secrets (for example, `OPENAI_API_KEY`)
-3. Install dependencies:
-
-```bash
-python -m pip install -r requirements.txt
-```
-
-4. Run locally:
-
-```bash
-python main.py
-```
-
-or with Uvicorn:
-
-```bash
-uvicorn main:app --reload --port 8000
-```
-
-5. Run with Docker:
-
-```bash
-docker build -t ai-support-agent .
-docker run -p 8000:80 --env-file .env ai-support-agent
-```
-
-## Repository structure
-
-```
-├── .env.example             # example environment variables
-├── docker-compose.yml       # container composition for local or staging environments
-├── Dockerfile               # Docker image build configuration
-├── main.py                  # application entrypoint
-├── pyproject.toml           # project metadata and dependency settings
-├── requirements.txt         # runtime and development dependencies
-├── README.md                # repository overview and usage guide
-├── app/                     # FastAPI application, routers, middleware, schemas
-├── agents/                  # modular agent implementations and prompts
-├── config/                  # YAML configuration for LLMs, tools, and rollout flags
-├── domain/                  # domain models, business logic, policies
-├── execution/               # orchestration, dispatch, retries, validators, workflows
-├── events/                  # event schemas, publisher, consumer support
-├── knowledge/               # ingestion, embeddings, retrieval, vector stores
-├── llm/                     # LLM routing, fallback, provider integrations, guardrails
-├── memory/                  # session memory store, summarization, validation
-├── observability/           # logging, metrics, tracing, alerting
-├── scripts/                 # CLI helpers and maintenance scripts
-├── tests/                   # unit, integration, e2e, and chaos tests
-└── docs/                    # architecture, deployment, incident, and cost docs
-```
-
-## Key concepts
-
-- `app/` is the HTTP and API layer, including middleware, request validation, and route wiring.
-- `agents/` contains capability-specific agents that define prompts, schemas, and logic for conversational behavior.
-- `domain/` holds pure business logic with zero external IO.
-- `orchestration/` decides which agent runs and how execution is planned.
-- `execution/` executes planned actions with retries, circuit breakers, and tool integrations.
-- `knowledge/` manages document ingestion and retrieval for RAG-style knowledge access.
-- `llm/` centralizes LLM provider selection, fallback behavior, prompt templates, and safety guardrails.
-- `memory/` maintains conversational context and produces summaries for longer sessions.
-- `observability/` captures telemetry, logs, tracing, and cost metrics.
-
-## Notes
-
-- This repo is intended as a production-minded scaffold for AI support workflows.
-- The codebase is organized to separate API, business logic, agent behavior, orchestration, and retrieval.
-- The `docs/` folder contains operational and design documentation for developers and operators.
-
-## Next steps
-
-- Complete LLM provider connectors and integrations under `llm/`
-- Wire agent workflows through `orchestration/` and `execution/`
-- Expand tests in `tests/unit`, `tests/integration`, and `tests/e2e`
-- Add CI/CD automation for linting, testing, and deployment
+- [Deployment and integration](docs/deployment.md)
+- [Technical design](docs/technical_design.md)
+- [Monitoring](docs/monitoring.md)
+- [Incident response](docs/incident_response.md)
+- [Failure scenarios](docs/failure_scenarios.md)
+- [Cost management](docs/cost_management.md)
+- [Security policy](SECURITY.md)
