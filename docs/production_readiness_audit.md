@@ -721,17 +721,18 @@ async def chat(request: ChatRequest, ...):
 
 #### **Security Incident Example**
 
-```python
-# User A's API request:
+```http
 POST /api/v1/chat
+Content-Type: application/json
+
 {
     "message": "Hello",
-    "session_id": "session_user_b"  # ❌ Accessing User B's session!
+    "session_id": "session_user_b"
 }
-
-# Response: 200 OK
-# User A now has access to User B's conversation history
 ```
+
+The vulnerable implementation returned `200 OK`, allowing User A to access
+User B's conversation history.
 
 #### **Required Fix**
 

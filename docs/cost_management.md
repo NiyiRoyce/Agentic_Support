@@ -56,8 +56,8 @@ Set up Grafana dashboards with:
 # Cost-optimized config
 llm_config = LLMConfig(
     model="gpt-4o-mini",  # Cheaper model
-    max_tokens=500,       # Limit output
-    temperature=0.3       # More deterministic
+    max_tokens=500,  # Limit output
+    temperature=0.3,  # More deterministic
 )
 ```
 
