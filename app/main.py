@@ -8,6 +8,7 @@ from app.api import chat, health, sessions, webhooks
 from app.middleware.logging import LoggingMiddleware
 from app.middleware.request_context import RequestContextMiddleware
 from app.middleware.rate_limit import RateLimitMiddleware
+from app.middleware.tenant_context import TenantContextMiddleware
 from config.settings import settings
 from observability.logger import configure_logging, get_logger
 from observability.tracer import configure_tracing, instrument_fastapi
@@ -44,6 +45,8 @@ def create_app() -> FastAPI:
 
     # Add custom middleware (order matters!)
     app.add_middleware(RequestContextMiddleware)
+    # Attach tenant context early so logs and downstream middleware can access it
+    app.add_middleware(TenantContextMiddleware)
     app.add_middleware(LoggingMiddleware)
 
     if settings.rate_limit_enabled:

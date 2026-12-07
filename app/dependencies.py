@@ -18,6 +18,7 @@ from knowledge.vector_store import ChromaVectorStore
 from knowledge.embeddings import OpenAIEmbedder
 from knowledge.retrieval import KnowledgeRetriever
 from config import settings
+from app.auth.tenant_resolver import resolve_tenant_from_api_key, TenantUnauthorizedError, TenantNotFoundError
 
 
 _llm_router: Optional[LLMRouter] = None
@@ -152,11 +153,9 @@ def get_orchestration_router() -> OrchestrationRouter:
 async def verify_api_key(
     x_api_key: Optional[str] = Header(None, alias="X-API-Key"),
 ) -> str:
-    if settings.is_development:
-        return "dev_key"
-
-    if not settings.api_key:
-        return "no_key_configured"
+    # If developer override is enabled, allow the development API key
+    if settings.is_development and settings.api_key and x_api_key == settings.api_key:
+        return x_api_key
 
     if not x_api_key:
         raise HTTPException(
@@ -164,13 +163,20 @@ async def verify_api_key(
             detail="API key is missing",
         )
 
-    if x_api_key != settings.api_key:
+    # Resolve tenant via tenant resolver; map resolver errors to HTTP 401
+    try:
+        tenant = await resolve_tenant_from_api_key(x_api_key)
+        return tenant
+    except TenantUnauthorizedError:
         raise HTTPException(
             status_code=status.HTTP_401_UNAUTHORIZED,
             detail="Invalid API key",
         )
-
-    return x_api_key
+    except TenantNotFoundError:
+        raise HTTPException(
+            status_code=status.HTTP_401_UNAUTHORIZED,
+            detail="Tenant not found",
+        )
 
 
 async def get_request_context() -> Dict[str, str]:

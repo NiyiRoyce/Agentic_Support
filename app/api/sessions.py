@@ -8,6 +8,8 @@ from app.schemas.request import CreateSessionRequest, UpdateSessionRequest
 from app.schemas.response import SessionResponse, ConversationHistoryResponse
 from app.schemas.error import ErrorResponse, NotFoundError
 from app.dependencies import get_memory_manager, verify_api_key
+from domain.tenants import Tenant
+from memory.store import SessionOwnershipError
 from memory import MemoryManager
 
 router = APIRouter()
@@ -30,7 +32,7 @@ logger = logging.getLogger(__name__)
 async def create_session(
     request: CreateSessionRequest,
     memory: MemoryManager = Depends(get_memory_manager),
-    api_key: str = Depends(verify_api_key),
+    api_key: Tenant = Depends(verify_api_key),
 ) -> SessionResponse:
     """
     Create a new conversation session.
@@ -47,6 +49,7 @@ async def create_session(
         session = await memory.create_session(
             user_id=request.user_id,
             metadata=request.metadata or {},
+            tenant_id=str(api_key.tenant_id),
         )
 
         logger.info(f"Created session {session.session_id} for user {request.user_id}")
@@ -83,7 +86,7 @@ async def create_session(
 async def get_session(
     session_id: str = Path(..., description="Session identifier"),
     memory: MemoryManager = Depends(get_memory_manager),
-    api_key: str = Depends(verify_api_key),
+    api_key: Tenant = Depends(verify_api_key),
 ) -> SessionResponse:
     """
     Get session details.
@@ -96,7 +99,10 @@ async def get_session(
     Returns:
         SessionResponse with session details
     """
-    session = await memory.get_session(session_id)
+    try:
+        session = await memory.get_session(session_id, tenant_id=str(api_key.tenant_id))
+    except SessionOwnershipError:
+        raise HTTPException(status_code=status.HTTP_403_FORBIDDEN, detail="Forbidden")
 
     if not session:
         raise HTTPException(
@@ -130,7 +136,7 @@ async def update_session(
     request: UpdateSessionRequest,
     session_id: str = Path(..., description="Session identifier"),
     memory: MemoryManager = Depends(get_memory_manager),
-    api_key: str = Depends(verify_api_key),
+    api_key: Tenant = Depends(verify_api_key),
 ) -> SessionResponse:
     """
     Update session metadata.
@@ -144,8 +150,12 @@ async def update_session(
     Returns:
         SessionResponse with updated session
     """
-    # Check if session exists
-    session = await memory.get_session(session_id)
+    # Check if session exists and belongs to tenant
+    try:
+        session = await memory.get_session(session_id, tenant_id=str(api_key.tenant_id))
+    except SessionOwnershipError:
+        raise HTTPException(status_code=status.HTTP_403_FORBIDDEN, detail="Forbidden")
+
     if not session:
         raise HTTPException(
             status_code=status.HTTP_404_NOT_FOUND,
@@ -157,6 +167,7 @@ async def update_session(
             session_id=session_id,
             metadata=request.metadata,
             merge=request.merge,
+            tenant_id=str(api_key.tenant_id),
         )
 
         # Fetch updated session
@@ -205,7 +216,7 @@ async def update_session(
 async def delete_session(
     session_id: str = Path(..., description="Session identifier"),
     memory: MemoryManager = Depends(get_memory_manager),
-    api_key: str = Depends(verify_api_key),
+    api_key: Tenant = Depends(verify_api_key),
 ):
     """
     Delete a conversation session.
@@ -215,7 +226,10 @@ async def delete_session(
         memory: Memory manager
         api_key: Verified API key
     """
-    deleted = await memory.delete_session(session_id)
+    try:
+        deleted = await memory.delete_session(session_id, tenant_id=str(api_key.tenant_id))
+    except SessionOwnershipError:
+        raise HTTPException(status_code=status.HTTP_403_FORBIDDEN, detail="Forbidden")
 
     if not deleted:
         raise HTTPException(
@@ -241,7 +255,7 @@ async def get_conversation_history(
     session_id: str = Path(..., description="Session identifier"),
     limit: int = 50,
     memory: MemoryManager = Depends(get_memory_manager),
-    api_key: str = Depends(verify_api_key),
+    api_key: Tenant = Depends(verify_api_key),
 ) -> ConversationHistoryResponse:
     """
     Get conversation history.
@@ -255,7 +269,10 @@ async def get_conversation_history(
     Returns:
         ConversationHistoryResponse with messages
     """
-    session = await memory.get_session(session_id)
+    try:
+        session = await memory.get_session(session_id, tenant_id=str(api_key.tenant_id))
+    except SessionOwnershipError:
+        raise HTTPException(status_code=status.HTTP_403_FORBIDDEN, detail="Forbidden")
 
     if not session:
         raise HTTPException(
@@ -300,7 +317,7 @@ async def list_user_sessions(
     user_id: str = Path(..., description="User identifier"),
     limit: int = 10,
     memory: MemoryManager = Depends(get_memory_manager),
-    api_key: str = Depends(verify_api_key),
+    api_key: Tenant = Depends(verify_api_key),
 ) -> List[SessionResponse]:
     """
     List sessions for a user.
@@ -314,7 +331,7 @@ async def list_user_sessions(
     Returns:
         List of SessionResponse
     """
-    sessions = await memory.list_user_sessions(user_id=user_id, limit=limit)
+    sessions = await memory.list_user_sessions(user_id=user_id, limit=limit, tenant_id=str(api_key.tenant_id))
 
     return [
         SessionResponse(

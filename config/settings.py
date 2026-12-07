@@ -41,6 +41,8 @@ class Settings(BaseSettings):
     # Memory settings
     redis_url: Optional[str] = Field(default=None)
     enable_rag: bool = Field(default=True)
+    # Tenant settings
+    tenant_api_key_ttl: int = Field(default=30 * 24 * 3600)
 
     # Knowledge base settings
     rag_vector_store_path: str = Field(default="./vector_store")
@@ -52,6 +54,8 @@ class Settings(BaseSettings):
     # Observability
     log_level: str = Field(default="INFO")
     otlp_endpoint: Optional[str] = Field(default=None)
+    # Webhook settings
+    webhook_shared_secret: Optional[str] = Field(default=None)
 
     @property
     def is_development(self) -> bool:

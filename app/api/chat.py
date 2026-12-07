@@ -12,6 +12,8 @@ from app.dependencies import (
     verify_api_key,
     get_request_context,
 )
+from domain.tenants import Tenant
+from memory.store import SessionOwnershipError
 from orchestration import OrchestrationRouter
 from memory import MemoryManager
 
@@ -35,7 +37,7 @@ async def chat(
     request: ChatRequest,
     orchestrator: OrchestrationRouter = Depends(get_orchestration_router),
     memory: MemoryManager = Depends(get_memory_manager),
-    api_key: str = Depends(verify_api_key),
+    api_key: Tenant = Depends(verify_api_key),
     context: dict = Depends(get_request_context),
 ) -> ChatResponse:
     """
@@ -59,7 +61,7 @@ async def chat(
         # Create session if needed
         if not session_id:
             session = await memory.create_session(
-                user_id=user_id, metadata=request.metadata or {}
+                user_id=user_id, metadata=request.metadata or {}, tenant_id=str(api_key.tenant_id)
             )
             session_id = session.session_id
             logger.info(f"Created new session: {session_id}")
@@ -71,12 +73,16 @@ async def chat(
         )
 
         # Add user message to memory
-        await memory.add_message(
-            session_id=session_id,
-            role="user",
-            content=request.message,
-            metadata=request.metadata,
-        )
+        try:
+            await memory.add_message(
+                session_id=session_id,
+                role="user",
+                content=request.message,
+                metadata=request.metadata,
+                tenant_id=str(api_key.tenant_id),
+            )
+        except SessionOwnershipError:
+            raise HTTPException(status_code=status.HTTP_403_FORBIDDEN, detail="Forbidden")
 
         # Process through orchestration
         result = await orchestrator.process_request(
@@ -89,16 +95,20 @@ async def chat(
 
         # Save assistant response to memory
         if result["success"] and not result.get("requires_clarification"):
-            await memory.add_message(
-                session_id=session_id,
-                role="assistant",
-                content=result["message"],
-                metadata={
-                    "intent": result.get("intent"),
-                    "confidence": result.get("confidence"),
-                    "request_id": result["metadata"]["request_id"],
-                },
-            )
+            try:
+                await memory.add_message(
+                    session_id=session_id,
+                    role="assistant",
+                    content=result["message"],
+                    metadata={
+                        "intent": result.get("intent"),
+                        "confidence": result.get("confidence"),
+                        "request_id": result["metadata"]["request_id"],
+                    },
+                    tenant_id=str(api_key.tenant_id),
+                )
+            except SessionOwnershipError:
+                raise HTTPException(status_code=status.HTTP_403_FORBIDDEN, detail="Forbidden")
 
         # Build response
         return ChatResponse(

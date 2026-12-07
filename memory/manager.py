@@ -80,6 +80,7 @@ class MemoryManager:
         user_id: Optional[str] = None,
         session_id: Optional[str] = None,
         metadata: Optional[Dict[str, Any]] = None,
+        tenant_id: Optional[str] = None,
     ) -> ConversationSession:
         """
         Create new conversation session.
@@ -101,6 +102,7 @@ class MemoryManager:
         session = ConversationSession(
             session_id=session_id,
             user_id=user_id,
+            tenant_id=tenant_id,
             messages=[],
             created_at=now,
             updated_at=now,
@@ -115,6 +117,7 @@ class MemoryManager:
     async def get_session(
         self,
         session_id: str,
+        tenant_id: Optional[str] = None,
     ) -> Optional[ConversationSession]:
         """
         Retrieve conversation session.
@@ -125,7 +128,7 @@ class MemoryManager:
         Returns:
             Session or None if not found
         """
-        return await self.store.load_session(session_id)
+        return await self.store.load_session(session_id, tenant_id=tenant_id)
 
     async def add_message(
         self,
@@ -133,6 +136,7 @@ class MemoryManager:
         role: str,
         content: str,
         metadata: Optional[Dict[str, Any]] = None,
+        tenant_id: Optional[str] = None,
     ) -> ConversationMessage:
         """
         Add message to conversation session.
@@ -150,7 +154,7 @@ class MemoryManager:
             ValueError: If validation fails
         """
         # Load session
-        session = await self.get_session(session_id)
+        session = await self.get_session(session_id, tenant_id=tenant_id)
         if not session:
             raise ValueError(f"Session {session_id} not found")
 
@@ -223,6 +227,7 @@ class MemoryManager:
         session_id: str,
         metadata: Dict[str, Any],
         merge: bool = True,
+        tenant_id: Optional[str] = None,
     ):
         """
         Update session metadata.
@@ -232,7 +237,7 @@ class MemoryManager:
             metadata: New metadata
             merge: If True, merge with existing; if False, replace
         """
-        session = await self.get_session(session_id)
+        session = await self.get_session(session_id, tenant_id=tenant_id)
         if not session:
             raise ValueError(f"Session {session_id} not found")
 
@@ -248,7 +253,7 @@ class MemoryManager:
         session.updated_at = datetime.now()
         await self.store.save_session(session)
 
-    async def delete_session(self, session_id: str) -> bool:
+    async def delete_session(self, session_id: str, tenant_id: Optional[str] = None) -> bool:
         """
         Delete conversation session.
 
@@ -261,12 +266,13 @@ class MemoryManager:
         # Invalidate summary cache
         self.summary_cache.invalidate(session_id)
 
-        return await self.store.delete_session(session_id)
+        return await self.store.delete_session(session_id, tenant_id=tenant_id)
 
     async def list_user_sessions(
         self,
         user_id: str,
         limit: int = 10,
+        tenant_id: Optional[str] = None,
     ) -> List[ConversationSession]:
         """
         List sessions for a user.
@@ -278,7 +284,7 @@ class MemoryManager:
         Returns:
             List of sessions
         """
-        return await self.store.list_user_sessions(user_id, limit)
+        return await self.store.list_user_sessions(user_id, limit, tenant_id=tenant_id)
 
     async def get_session_health(
         self,
